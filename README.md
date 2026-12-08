@@ -2,6 +2,16 @@
 
 DeskFlow 是面向 Windows 10/11 的本地个人桌面助手。当前版本为 **0.5.0**，提供全局搜索、桌宠快捷操作、个人保险库和 Windows 独立运行版。应用运行时不连接服务器，也无需管理员权限。
 
+## 界面预览
+
+截图使用演示数据。点击图片查看原图。
+
+[![DeskFlow 工作台，显示系统概况、今日待办和快捷入口](docs/screenshots/workbench.png)](docs/screenshots/workbench.png)
+
+| 像素红蘑菇与快捷面板 | 全局搜索 |
+| --- | --- |
+| [![小红菇桌宠与今日待办、进程和快捷操作面板](docs/screenshots/desktop-pet.png)](docs/screenshots/desktop-pet.png) | [![全局搜索中的备忘录、快捷入口和待办结果](docs/screenshots/global-search.png)](docs/screenshots/global-search.png) |
+
 ## 安装和启动
 
 可以从发布目录打开 `dist/DeskFlow/DeskFlow.exe`。请保留同目录的 `_internal` 文件夹。从 0.4.x 升级时，先从托盘退出旧版，再打开新版。同一工作区再次启动 0.5.0 会唤回已有窗口。

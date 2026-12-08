@@ -1,0 +1,25 @@
+.venv/
+__pycache__/
+*.py[cod]
+.coverage
+build/
+dist/
+
+# Local profiles, credentials, databases, and backups
+/.env
+/.env.*
+!/.env.example
+/config/
+/data/
+/backups/
+/logs/
+/cache/
+*.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.dfvault
+*.device-pin

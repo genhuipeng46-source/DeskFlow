@@ -1,0 +1,150 @@
+import sqlite3
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocument
+from PySide6.QtWidgets import (
+    QDialog, QHBoxLayout, QInputDialog, QListWidget, QListWidgetItem,
+    QMessageBox, QTextBrowser, QVBoxLayout,
+)
+
+from app.database.workspace import WorkspaceError
+from app.ui.components import ComboBox, button, label
+
+
+FAILED = object()
+ITEM_ID = Qt.ItemDataRole.UserRole
+
+
+def perform(status, operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
+    except WorkspaceError as error:
+        status.setText(str(error))
+    except sqlite3.IntegrityError:
+        status.setText("无法保存，名称重复或数据已变化。")
+    except (OSError, sqlite3.Error):
+        status.setText("无法读写本地工作区，请稍后重试并检查磁盘与权限。")
+    return FAILED
+
+
+def confirm(parent, title, message, action):
+    dialog = QMessageBox(parent)
+    dialog.setWindowTitle(title)
+    dialog.setIcon(QMessageBox.Icon.Warning)
+    dialog.setTextFormat(Qt.TextFormat.PlainText)
+    dialog.setText(message)
+    proceed = dialog.addButton(action, QMessageBox.ButtonRole.DestructiveRole)
+    cancel = dialog.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+    dialog.setDefaultButton(cancel)
+    dialog.setEscapeButton(cancel)
+    dialog.exec()
+    return dialog.clickedButton() is proceed
+
+
+def choice(entries, parent=None):
+    control = ComboBox(parent)
+    for title, value in entries:
+        control.addItem(title, value)
+    return control
+
+
+def set_categories(control, rows, first):
+    selected = control.currentData()
+    previous = control.blockSignals(True)
+    control.clear()
+    control.addItem(first, None)
+    for row in rows:
+        control.addItem(row["name"], row["id"])
+    control.setCurrentIndex(max(0, control.findData(selected)))
+    control.blockSignals(previous)
+
+
+def row_item(text, identifier, icon=None):
+    row = QListWidgetItem(text)
+    row.setData(ITEM_ID, identifier)
+    if icon is not None:
+        row.setIcon(icon)
+    return row
+
+
+class MarkdownView(QTextBrowser):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setOpenLinks(False)
+        self.setOpenExternalLinks(False)
+
+    def loadResource(self, _kind, _url):
+        return None
+
+    def render(self, text: str):
+        self.document().setMarkdown(
+            text,
+            QTextDocument.MarkdownFeature.MarkdownDialectGitHub
+            | QTextDocument.MarkdownFeature.MarkdownNoHTML,
+        )
+
+
+class Categories(QDialog):
+    def __init__(self, repository, module, parent):
+        super().__init__(parent)
+        self.repository = repository
+        self.module = module
+        self.changed = False
+        self.setWindowTitle("管理分类")
+        self.resize(385, 300)
+        body = QVBoxLayout(self)
+        self.list = QListWidget(self)
+        body.addWidget(self.list)
+        self.status = label("", "muted", wrap=True)
+        body.addWidget(self.status)
+        tools = QHBoxLayout()
+        for title, action in (
+            ("新增", lambda: self.edit(False)), ("重命名", lambda: self.edit(True)),
+            ("删除分类", self.remove), ("完成", self.accept),
+        ):
+            control = button(title, "secondary", self)
+            control.clicked.connect(action)
+            tools.addWidget(control)
+        body.addLayout(tools)
+        self.refresh()
+
+    def refresh(self):
+        rows = perform(self.status, self.repository.categories, self.module)
+        if rows is not FAILED:
+            self.list.clear()
+            for row in rows:
+                self.list.addItem(row_item(row["name"], row["id"]))
+
+    def edit(self, rename):
+        item = self.list.currentItem()
+        if rename and item is None:
+            self.status.setText("请选择分类。")
+            return
+        prompt = QInputDialog(self)
+        prompt.setWindowTitle("重命名分类" if rename else "新增分类")
+        prompt.setLabelText("分类名称")
+        prompt.setOkButtonText("保存")
+        prompt.setCancelButtonText("取消")
+        if rename:
+            prompt.setTextValue(item.text())
+        if not prompt.exec():
+            return
+        done = perform(
+            self.status, self.repository.set_category, self.module,
+            prompt.textValue(), item.data(ITEM_ID) if rename else None,
+        )
+        if done is not FAILED:
+            self.changed = True
+            self.status.clear()
+            self.refresh()
+
+    def remove(self):
+        item = self.list.currentItem()
+        if item is None:
+            self.status.setText("请选择分类。")
+            return
+        if confirm(self, "删除分类", f"删除「{item.text()}」后，里面的记录会转为未分类。", "删除分类"):
+            if perform(self.status, self.repository.remove_category, self.module, item.data(ITEM_ID)) is not FAILED:
+                self.changed = True
+                self.status.clear()
+                self.refresh()
